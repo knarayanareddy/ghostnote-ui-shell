@@ -123,6 +123,9 @@ const Inbox = () => {
     setReportOpen(false);
     stashedNote.current = null;
     setState({ status: "idle" });
+    // A reported note leaves the journal (status becomes 'reported'), so drop
+    // it from the cached list as well as refreshing the header counters.
+    void queryClient.invalidateQueries({ queryKey: ["journal"] });
     refreshStats();
     toast("Reported. Thanks for keeping Kindling kind.");
   };

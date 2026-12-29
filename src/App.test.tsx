@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import { queryClient } from "@/lib/queryClient";
@@ -15,15 +15,17 @@ import { queryClient } from "@/lib/queryClient";
 const rpc = vi.fn();
 const signInAnonymously = vi.fn();
 const insert = vi.fn();
+const authListeners: Array<(event: string, session: unknown) => void> = [];
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: {
       getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
       signInAnonymously: (...args: unknown[]) => signInAnonymously(...args),
-      onAuthStateChange: vi.fn(() => ({
-        data: { subscription: { unsubscribe: vi.fn() } },
-      })),
+      onAuthStateChange: vi.fn((callback: (event: string, session: unknown) => void) => {
+        authListeners.push(callback);
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      }),
     },
     rpc: (...args: unknown[]) => rpc(...args),
     from: vi.fn(() => ({ insert: (...args: unknown[]) => insert(...args) })),
@@ -43,6 +45,7 @@ beforeEach(() => {
   rpc.mockReset();
   insert.mockReset();
   signInAnonymously.mockReset();
+  authListeners.length = 0;
   signInAnonymously.mockResolvedValue({
     data: { user: { id: "user-1" }, session: { user: { id: "user-1" } } },
     error: null,
@@ -108,6 +111,28 @@ describe("anonymous session gate", () => {
     expect(alert).toHaveTextContent("The database hasn't been migrated yet");
     expect(alert).toHaveTextContent("npm run db:push");
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("recovers with a fresh anonymous session when the current session signs out", async () => {
+    goTo("/journal");
+
+    expect(await screen.findByRole("heading", { name: "Ghost Journal" })).toBeInTheDocument();
+    expect(signInAnonymously).toHaveBeenCalledTimes(1);
+
+    // Simulate supabase-js reporting that the session was cleared while the
+    // app was open (expired, revoked, signed out elsewhere).
+    const listener = authListeners[authListeners.length - 1];
+    expect(listener).toBeTypeOf("function");
+    await act(async () => {
+      listener?.("SIGNED_OUT", null);
+    });
+
+    // The provider must mint a new anonymous identity instead of leaving every
+    // query disabled — the journal must never sit on its loader forever.
+    await waitFor(() => expect(signInAnonymously).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("heading", { name: "Ghost Journal" })).toBeInTheDocument();
+    expect(screen.queryByText("Loading your journal…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Waking the ghosts…")).not.toBeInTheDocument();
   });
 
   it("still surfaces a generic failure with a retry", async () => {

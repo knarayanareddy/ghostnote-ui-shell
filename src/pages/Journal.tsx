@@ -8,7 +8,7 @@ import EmptyState from "@/components/EmptyState";
 import ReportDialog from "@/components/ReportDialog";
 import ReportButton from "@/components/ReportButton";
 import PageLoader from "@/components/PageLoader";
-import { JOURNAL_PAGE_SIZE, useJournal } from "@/hooks/useJournal";
+import { useJournal } from "@/hooks/useJournal";
 import { describeError } from "@/lib/errors";
 
 const JournalError = ({ error, onRetry }: { error: unknown; onRetry: () => void }) => {
@@ -31,8 +31,10 @@ const JournalError = ({ error, onRetry }: { error: unknown; onRetry: () => void 
 };
 
 const Journal = () => {
-  const [limit, setLimit] = useState(JOURNAL_PAGE_SIZE);
-  const { data: notes, isPending, isError, error, refetch } = useJournal(limit);
+  const { data, isPending, isError, error, refetch, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useJournal();
+  const notes = data?.pages.flatMap((page) => page.notes) ?? [];
+  const hasMore = Boolean(hasNextPage);
   const [reportNoteId, setReportNoteId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
@@ -91,13 +93,14 @@ const Journal = () => {
             </div>
           ))}
 
-          {notes.length >= limit && (
+          {hasMore && (
             <div className="pt-2 text-center">
               <Button
                 variant="outline"
-                onClick={() => setLimit((value) => value + JOURNAL_PAGE_SIZE)}
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
               >
-                Show older notes
+                {isFetchingNextPage ? "Loading…" : "Show older notes"}
               </Button>
             </div>
           )}

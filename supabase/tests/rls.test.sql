@@ -14,7 +14,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(50);
+select plan(53);
 
 -- ── Fixtures ───────────────────────────────────────────────────────────────
 -- The insert trigger derives author_id from the JWT claim, so the claim has to
@@ -90,6 +90,11 @@ select is(
 -- ── Surface area ───────────────────────────────────────────────────────────
 select has_function('public', 'get_my_journal', 'journal reader exists');
 select has_function('public', 'get_my_stats', 'stats reader exists');
+
+select ok(
+  to_regclass('public.idx_notes_author_created') is not null,
+  'the send rate-limit index exists'
+);
 
 select ok(
   not has_table_privilege('authenticated', 'public.notes', 'SELECT'),
@@ -267,6 +272,12 @@ select is(
   'schema_state reports the hardening migration'
 );
 
+select is(
+  (public.schema_state() -> 'migrations' ->> '20261229000000_index_and_journal_order')::boolean,
+  true,
+  'schema_state reports the index and journal ordering migration'
+);
+
 -- Three notes for a fresh recipient, then page through them.
 do $$
 declare i int;
@@ -297,6 +308,13 @@ select is(
   (select count(*)::int from public.get_my_journal(500, 0)),
   3,
   'an oversized limit is clamped but still returns everything that exists'
+);
+
+select is(
+  (select array_agg(id) from public.get_my_journal(10, 0)),
+  (select array_agg(id order by delivered_at desc nulls last, id desc)
+   from public.get_my_journal(10, 0)),
+  'journal pages use a total order (ties broken by id)'
 );
 
 reset role;

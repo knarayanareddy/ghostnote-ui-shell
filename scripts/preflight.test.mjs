@@ -89,6 +89,9 @@ describe("preflight against a migrated project", () => {
       "pass",
     );
     expect(result.checks.find((check) => check.id === "migrations-schema")?.status).toBe("pass");
+    // A healthy project must actually reach "Ready." — no permanent "unknown"
+    // informational check may keep the report from saying so.
+    expect(renderReport(result)).toContain("Ready.");
   });
 });
 

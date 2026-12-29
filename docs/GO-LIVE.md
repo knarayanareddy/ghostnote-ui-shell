@@ -62,10 +62,12 @@ notes. Until it is applied:
 - `notes` is still readable with the public key, so anyone who opens devtools can
   read other people's notes.
 
-**What it applies:** the schema, the security hardening, and (since
-`20261103101500`) the receive cap and the filter rewrite — so this step is also
-what makes S-1 and S-2 in the red-team review real. A project that was pushed
-before that migration needs another `npm run db:push`.
+**What it applies:** the schema, the security hardening, the receive cap and the
+filter rewrite (`20261103101500`), the schema-state and journal-paging migration
+(`20261103120000`) and the latest follow-ups
+(`20261229000000_index_and_journal_order.sql` — index for the send rate limit,
+stable journal ordering). A project pushed before any of these needs another
+`npm run db:push`; `preflight` names the missing migration.
 
 **Steps:**
 
@@ -73,7 +75,7 @@ before that migration needs another `npm run db:push`.
 supabase login                 # once per machine
 supabase link --project-ref <your-project-ref>
 npm run db:push                # applies every pending migration
-npm run db:test                # pgTAP suite, 21 assertions (needs a local stack)
+npm run db:test                # pgTAP suite (needs a local stack)
 npm run db:types               # regenerate src/integrations/supabase/types.ts
 ```
 
@@ -95,7 +97,7 @@ migrated yet"* and prints `npm run db:push` as the fix, rather than
 ## 3. Rotate the publishable key
 
 **Why:** the key was committed to this public repository (`.env` at commit
-`7df36bd`). It is a publishable/anon key, so it is not a secret in the usual
+`91a8dbd` (2026-04-01) and touched by `149b975`). It is a publishable/anon key, so it is not a secret in the usual
 sense — but it is a *write* credential against your database, and the copy in
 git history is permanent. Treat it as compromised and replace it.
 
@@ -159,12 +161,32 @@ select cron.schedule('reclaim-stale-notes', '17 * * * *',
 Or call it from any scheduler you already run (a daily Edge Function is enough).
 It is revoked from clients on purpose — do not grant it to `authenticated`.
 
+## 6. Security headers and SPA rewrite
+
+**Why:** without a CSP and framing headers the app can be framed and has no
+defence-in-depth if an injection is ever found (S-5). The app is also a static
+SPA, so every route must fall back to `index.html`.
+
+**What ships:** `public/_headers` (CSP, `X-Content-Type-Options`, `X-Frame-Options`,
+`Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`) and
+`public/_redirects` (`/* /index.html 200`). Vite copies both into `dist/` for
+Netlify and Cloudflare Pages.
+
+- On another host (Vercel, S3/CloudFront, nginx), configure the same headers and
+the SPA rewrite there.
+- The CSP allows `https://*.supabase.co`, `https://challenges.cloudflare.com`
+(Turnstile) and the Google Fonts hosts. Narrow `supabase.co` to your project
+ref if you want it tighter. If you turn on step 4, the Turnstile hosts are
+already allowed.
+- Check the deployed site with the browser console open; do not deploy a CSP you
+have not seen the app run under.
+
 ## Final verification
 
 ```bash
 npm run lint
 npm run typecheck
-npm run test          # unit + preflight suites
+npm run test          # Vitest: unit, app, preflight
 npm run e2e           # Playwright, uses e2e/mock-supabase.mjs — no network needed
 npm run check:secrets
 npm run preflight     # against the real project

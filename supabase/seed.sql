@@ -1,19 +1,26 @@
 -- Local development seed data (applied by `supabase db reset`).
 --
 -- The notes land in the queue as 'queued' with no recipient, exactly like a
--- note written through the UI. The author ids are synthetic: notes.author_id
--- has no foreign key to auth.users, so this works without creating accounts.
-insert into public.notes (author_id, body, tag, created_at)
+-- note written through the UI.
+--
+-- The insert trigger (enforce_note_insert) forces author_id to auth.uid() and
+-- raises 42501 when there is no JWT claim, so the claim has to be set before
+-- inserting. It is cleared again afterwards. All four seeded notes therefore
+-- share the same synthetic author: 00000000-0000-4000-8000-000000000001.
+-- The author id has no foreign key to auth.users, so no account is needed.
+-- The trigger also stamps created_at to now(), so the timestamps below are
+-- informational only.
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+
+insert into public.notes (body, tag, created_at)
 values
-  ('00000000-0000-4000-8000-000000000001',
-   'You are doing better than you think. Keep going, stranger.',
+  ('You are doing better than you think. Keep going, stranger.',
    'Encouragement', now() - interval '3 hours'),
-  ('00000000-0000-4000-8000-000000000002',
-   'Thank you for existing. The world is a little brighter because you are in it.',
+  ('Thank you for existing. The world is a little brighter because you are in it.',
    'Gratitude', now() - interval '2 hours'),
-  ('00000000-0000-4000-8000-000000000003',
-   'I am proud of you for getting through today. That counts for something.',
+  ('I am proud of you for getting through today. That counts for something.',
    'Proud of you', now() - interval '1 hour'),
-  ('00000000-0000-4000-8000-000000000004',
-   'Whatever you are carrying right now, you do not have to carry it perfectly.',
+  ('Whatever you are carrying right now, you do not have to carry it perfectly.',
    'Calm', now() - interval '30 minutes');
+
+select set_config('request.jwt.claim.sub', '', false);
