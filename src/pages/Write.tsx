@@ -42,6 +42,9 @@ const Write = () => {
   const [errorMsg, setErrorMsg] = useState("");
   const [showDrift, setShowDrift] = useState(false);
   const driftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Re-entry guard: `canSubmit` is a render-time value, so two clicks in the
+  // same tick would both pass and insert the note twice.
+  const sending = useRef(false);
 
   useEffect(
     () => () => {
@@ -57,10 +60,10 @@ const Write = () => {
     trimmed.length >= MIN_LENGTH &&
     trimmed.length <= MAX_LENGTH &&
     !bannedResult.hit &&
-    pageState === "form";
+    (pageState === "form" || pageState === "error");
 
   const handleSubmit = async () => {
-    if (!canSubmit) return;
+    if (sending.current || !canSubmit) return;
 
     if (!userId) {
       setErrorMsg("Still connecting. Give it a second and try again.");
@@ -68,30 +71,35 @@ const Write = () => {
       return;
     }
 
+    sending.current = true;
     setPageState("sending");
     setErrorMsg("");
 
-    const { error } = await supabase.from("notes").insert({
-      author_id: userId,
-      body: trimmed,
-      tag,
-    });
+    try {
+      const { error } = await supabase.from("notes").insert({
+        author_id: userId,
+        body: trimmed,
+        tag,
+      });
 
-    if (error) {
-      // Keep the raw Postgres text in the console for debugging; show the user
-      // something they can act on (S-8).
-      console.error("note insert failed:", error);
-      setErrorMsg(error.message);
-      setPageState("error");
-      return;
+      if (error) {
+        // Keep the raw Postgres text in the console for debugging; show the user
+        // something they can act on (S-8).
+        console.error("note insert failed:", error);
+        setErrorMsg(error.message);
+        setPageState("error");
+        return;
+      }
+
+      void queryClient.invalidateQueries({ queryKey: ["stats"] });
+      setShowDrift(true);
+      driftTimer.current = setTimeout(() => {
+        setShowDrift(false);
+        setPageState("success");
+      }, 1200);
+    } finally {
+      sending.current = false;
     }
-
-    void queryClient.invalidateQueries({ queryKey: ["stats"] });
-    setShowDrift(true);
-    driftTimer.current = setTimeout(() => {
-      setShowDrift(false);
-      setPageState("success");
-    }, 1200);
   };
 
   const resetForm = () => {
@@ -155,10 +163,17 @@ const Write = () => {
           placeholder="Write something kind to a stranger…"
           className="min-h-[160px] resize-none border bg-paper font-serif text-[15px] leading-[1.75] shadow-paper focus-visible:ring-primary/30"
           value={content}
-          onChange={(event) => setContent(event.target.value)}
+          onChange={(event) => {
+            setContent(event.target.value);
+            // Clear a stale send error as soon as the user edits the note.
+            if (pageState === "error") {
+              setPageState("form");
+              setErrorMsg("");
+            }
+          }}
           maxLength={MAX_LENGTH}
           disabled={pageState === "sending"}
-          aria-describedby="note-counter note-error"
+          aria-describedby={bannedResult.hit ? "note-counter note-error" : "note-counter"}
         />
         <div className="flex justify-between px-0.5 text-xs text-muted-foreground">
           <span id="note-counter">

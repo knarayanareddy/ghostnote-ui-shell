@@ -152,20 +152,6 @@ const server = createServer(async (req, res) => {
 
   if (path === "/auth/v1/user" && req.method === "GET") {
     const userId = userFrom(req);
-    // schema_state() is granted to anon on purpose — preflight has no session.
-    if (fn === "schema_state") {
-      json(res, 200, {
-        latest_expected: "20261103120000_schema_state_and_page_journal",
-        migrations: {
-          "20260401163617_initial_schema": true,
-          "20261103090000_security_hardening": true,
-          "20261103101500_claim_cap_and_filter_fold": !STALE_SCHEMA,
-          "20261103120000_schema_state_and_page_journal": !STALE_SCHEMA,
-        },
-      });
-      return;
-    }
-
     if (!userId) {
       json(res, 401, { message: "no session" });
       return;
@@ -257,12 +243,13 @@ const server = createServer(async (req, res) => {
     // schema_state() is granted to anon on purpose — preflight has no session.
     if (fn === "schema_state") {
       json(res, 200, {
-        latest_expected: "20261103120000_schema_state_and_page_journal",
+        latest_expected: "20261229000000_index_and_journal_order",
         migrations: {
           "20260401163617_initial_schema": true,
           "20261103090000_security_hardening": true,
           "20261103101500_claim_cap_and_filter_fold": !STALE_SCHEMA,
           "20261103120000_schema_state_and_page_journal": !STALE_SCHEMA,
+          "20261229000000_index_and_journal_order": !STALE_SCHEMA,
         },
       });
       return;

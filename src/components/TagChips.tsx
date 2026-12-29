@@ -7,11 +7,12 @@ interface TagChipsProps {
 
 const TagChips = ({ selected, onSelect }: TagChipsProps) => {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div role="group" aria-label="Tag" className="flex flex-wrap gap-2">
       {TAGS.map((tag) => (
         <button
           key={tag}
           type="button"
+          aria-pressed={selected === tag}
           onClick={() => onSelect(selected === tag ? null : tag)}
           className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
             selected === tag

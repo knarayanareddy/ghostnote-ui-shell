@@ -17,15 +17,24 @@ jobs:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to full commit SHAs (the release tag is in the
+      # comment) so a re-tagged release cannot change what runs in CI (S-10).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
+          # Resolves the latest 22.x, which satisfies the `engines` floor.
           node-version: 22
           cache: npm
 
       - name: Install
         run: npm ci
+
+      # Fail on a new high/critical advisory in a shipped dependency. The
+      # ESLint/TypeScript toolchain advisories are dev-only, so they are not
+      # part of this gate (Dependabot handles the rest).
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint
@@ -47,9 +56,9 @@ jobs:
     name: Playwright (hermetic)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -65,7 +74,7 @@ jobs:
       - name: Browser tests
         run: npm run e2e
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: playwright-report

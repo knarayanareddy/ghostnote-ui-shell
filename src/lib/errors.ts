@@ -73,11 +73,25 @@ export function describeError(error: unknown): ErrorHelp {
     };
   }
 
+  // GoTrue: the anonymous session expired or its refresh token was revoked
+  if (
+    normalized.includes("jwt expired") ||
+    normalized.includes("invalid jwt") ||
+    normalized.includes("session expired") ||
+    normalized.includes("session_not_found") ||
+    normalized.includes("refresh token")
+  ) {
+    return {
+      title: "Your session expired",
+      description:
+        "Kindling signs you in anonymously. Reload the page to start a fresh session — your journal stays with this browser.",
+    };
+  }
+
   // PostgREST: invalid or rotated publishable key
   if (
     normalized.includes("invalid api key") ||
     normalized.includes("no api key") ||
-    normalized.includes("jwt") ||
     normalized.includes("401")
   ) {
     return {

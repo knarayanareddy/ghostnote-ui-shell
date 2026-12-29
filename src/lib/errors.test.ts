@@ -33,6 +33,22 @@ describe("describeError", () => {
     expect(describeError("Invalid API key")).toMatchObject({
       title: "The publishable key was rejected",
     });
+    expect(describeError("No API key found in request")).toMatchObject({
+      title: "The publishable key was rejected",
+    });
+  });
+
+  it("recognises an expired session instead of blaming the key", () => {
+    for (const message of [
+      "JWT expired",
+      "invalid JWT: unable to parse or verify signature",
+      "Session expired",
+      "Invalid Refresh Token: Refresh Token Not Found",
+    ]) {
+      const help = describeError(message);
+      expect(help.title).toBe("Your session expired");
+      expect(help.fix).toBeUndefined();
+    }
   });
 
   it("recognises network failures", () => {

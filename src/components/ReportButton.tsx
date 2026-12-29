@@ -16,7 +16,8 @@ const ReportButton = ({ onClick, className }: ReportButtonProps) => (
     type="button"
     onClick={onClick}
     className={cn(
-      "flex items-center gap-1 rounded-sm px-1 py-1 text-[11px] text-muted-foreground transition-colors",
+      // min-h-6/min-w-6 keep the tap target at least 24x24 CSS px.
+      "flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-sm px-2 py-1 text-[11px] text-muted-foreground transition-colors",
       "hover:text-destructive focus-visible:outline-none focus-visible:ring-2",
       "focus-visible:ring-ring focus-visible:ring-offset-2",
       className,

@@ -26,6 +26,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     let cancelled = false;
+    let recoveryScheduled = false;
 
     setState({ status: "loading", userId: null, error: null });
 
@@ -42,15 +43,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         });
       });
 
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
       const userId = session?.user?.id ?? null;
-      setState((prev) => {
-        // Ignore the initial "no session yet" event: the sign-in above owns
-        // the loading → ready transition.
-        if (prev.status === "loading" && !userId) return prev;
-        return { status: "ready", userId, error: null };
-      });
+
+      if (!userId) {
+        // Ignore the initial "no session yet" event and transient misses while
+        // the sign-in above owns the loading → ready transition.
+        if (event !== "SIGNED_OUT") return;
+        // The session was cleared while the app was open (expired, revoked, or
+        // signed out elsewhere). Leaving the provider at { ready, userId: null }
+        // disables every query forever and strands pages on their loader, so
+        // mint a fresh anonymous identity instead. Defer out of the auth
+        // callback so supabase-js is not re-entered while it is dispatching.
+        if (recoveryScheduled) return;
+        recoveryScheduled = true;
+        setTimeout(() => {
+          if (!cancelled) setAttempt((value) => value + 1);
+        }, 0);
+        return;
+      }
+
+      setState({ status: "ready", userId, error: null });
     });
 
     return () => {

@@ -127,7 +127,7 @@ export async function runPreflight({
 
   add("env", "Environment variables", "pass", `${url}`);
 
-  // 2 ── key hygiene (never fail on this; it is advisory)
+  // 2 ── key hygiene (fails only if .env itself is tracked by git)
   try {
     const tracked = execSync("git ls-files --error-unmatch .env", {
       cwd: repoRoot,
@@ -333,17 +333,8 @@ export async function runPreflight({
     "npm run db:push  (applies supabase/migrations/)",
   );
 
-  // 8 ── trigger enforcement (opt-in: only with a session, and it is a probe)
-  if (session?.access_token) {
-    add(
-      "migrations-trigger",
-      "Migrations: insert trigger",
-      "unknown",
-      "not probed (would need a write attempt)",
-      "verify with: npm run db:test",
-    );
-  }
-
+  // The insert trigger is not probed here: proving it needs a write attempt,
+  // and this script never writes. `npm run db:test` covers it.
   return { checks, url, key, session };
 }
 

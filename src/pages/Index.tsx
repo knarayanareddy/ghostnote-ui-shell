@@ -4,9 +4,13 @@ import { Ghost, ChevronDown, ChevronUp, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { describeError } from "@/lib/errors";
 import { toast } from "sonner";
 
-const SHOW_DEMO_TIPS = true;
+// The demo panel is a development aid: it is on in dev builds and in any build
+// that explicitly opts in with VITE_SHOW_DEMO_TIPS=true, never by default in
+// production.
+const SHOW_DEMO_TIPS = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_TIPS === "true";
 
 const SAMPLE_NOTES = [
   { body: "You're doing better than you think. Keep going, stranger.", tag: "Encouragement" },
@@ -35,7 +39,8 @@ const DemoPanel = () => {
 
     const { error } = await supabase.from("notes").insert(rows);
     if (error) {
-      toast.error(error.message);
+      console.error("seed notes failed:", error);
+      toast.error(describeError(error).title);
     } else {
       toast.success("3 sample notes seeded.");
     }
@@ -45,6 +50,9 @@ const DemoPanel = () => {
   return (
     <div className="w-full max-w-md mt-8 border border-dashed border-border rounded-lg overflow-hidden animate-fade-in">
       <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="demo-tips-panel"
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-accent/50 transition-colors"
       >
@@ -60,7 +68,7 @@ const DemoPanel = () => {
       </button>
 
       {open && (
-        <div className="px-4 pb-4 space-y-3 text-left animate-fade-in">
+        <div id="demo-tips-panel" className="px-4 pb-4 space-y-3 text-left animate-fade-in">
           <ol className="text-xs text-muted-foreground space-y-2 list-decimal list-inside">
             <li>Open two windows (one incognito) to simulate two anonymous users.</li>
             <li>In Window A: go to <span className="font-medium text-foreground">/write</span> and send 2–3 notes.</li>

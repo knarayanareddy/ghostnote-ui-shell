@@ -51,8 +51,10 @@ If anonymous sign-ins are disabled, the app shows a "Can't reach the ghosts" scr
 | -------------------------------- | ------------------------ | ------------------------------------------------------------ |
 | `VITE_SUPABASE_URL`              | `.env` (never committed) | Project URL.                                                |
 | `VITE_SUPABASE_PUBLISHABLE_KEY`  | `.env` (never committed) | Publishable/anon key. Public by design — RLS is the boundary. |
+| `VITE_TURNSTILE_SITE_KEY`        | `.env` (optional)        | Cloudflare Turnstile site key; pairs with CAPTCHA in the Supabase dashboard (S-4). |
+| `VITE_SHOW_DEMO_TIPS`            | `.env` (optional)        | Set to `true` to show the home-page "Demo Tips" seed panel in a production build (dev builds always show it). |
 
-Both are validated at boot in [`src/lib/env.ts`](src/lib/env.ts), so a missing or misspelt variable produces one actionable error instead of a blank page.
+The two required variables are validated at boot in [`src/lib/env.ts`](src/lib/env.ts), so a missing or misspelt required variable produces one actionable error instead of a blank page. The optional ones are read only when set.
 
 ## Scripts
 
@@ -137,6 +139,10 @@ never opened to the pool after 24 hours (hourly via `pg_cron` when available).
   (`kill-yourself`) and letter-spaced text (`f u c k`). Both layers are covered
   by tests (`src/lib/bannedFilter*.test.ts`, `supabase/tests/rls.test.sql`) and
   must stay in sync — a 36-case corpus is checked against both.
+- **Security headers ship with the repo.** `public/_headers` sets a CSP and the
+  standard hardening headers (Vite copies it into `dist/` for Netlify and
+  Cloudflare Pages), and `public/_redirects` adds the SPA fallback. Hosts that
+  do not read `_headers` need the same headers configured in their own dashboard.
 - **Moderation** has a read path: `public.moderation_queue` (service role only) —
   see [docs/MODERATION.md](docs/MODERATION.md).
 - **Sessions are device-local and disposable.** There is no account to log out of,
@@ -166,8 +172,8 @@ never opened to the pool after 24 hours (hourly via `pg_cron` when available).
 ## Testing
 
 ```bash
-npm test          # unit + app tests: filter rules, Inbox state machine, full-app jsdom flows
-npm run db:test   # pgTAP (50 assertions): RLS, anonymity, forged inserts, report abuse,
+npm test          # Vitest: filter rules, Inbox/Write/Journal flows, errors, session, preflight
+npm run db:test   # pgTAP: RLS, anonymity, forged inserts, report abuse,
                   #   the receive cap, reclaim, grant hygiene, paging, the filter corpus
 npm run e2e       # Playwright browser smoke tests (hermetic)
 ```
@@ -201,10 +207,21 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/rls.test.sql
 2. `supabase db push` against the production project (migrations are the only
    source of truth — there is no `supabase_setup.sql` any more).
 3. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in your host.
-4. `npm run build` → deploy `dist/`. The app is a static SPA, so configure a
-   rewrite of all paths to `index.html`.
+4. `npm run build` → deploy `dist/`. The app is a static SPA. For Netlify and
+   Cloudflare Pages, `public/_redirects` (all paths → `index.html`, 200) and
+   `public/_headers` (CSP + security headers) are copied into `dist/` for you;
+   on any other host, configure the rewrite and the same headers yourself.
 5. `npm run preflight` against the deployed project — it exits `0` and prints
    `Ready.` only when all three steps actually took effect.
+
+Every migration must be pushed before `preflight` says `Ready.`. The latest is
+`20261229000000_index_and_journal_order.sql` (send rate-limit index, stable
+journal ordering); `public.schema_state()` names any migration a project is
+missing.
+
+Dependency updates arrive through Dependabot (`.github/dependabot.yml`, npm and
+the SHA-pinned GitHub Actions). CI also runs `npm audit --omit=dev --audit-level=high`,
+so a new high/critical advisory in a shipped package fails the build.
 
 ### `supabase/config.toml` and CLI versions
 

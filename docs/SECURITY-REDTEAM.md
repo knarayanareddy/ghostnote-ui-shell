@@ -43,18 +43,22 @@ Then `npm run preflight` should print **`Ready.`** (step-by-step detail:
       Schedule `public.reclaim_stale_notes()` if `pg_cron` is not enabled
       (see [GO-LIVE](GO-LIVE.md#5-keep-the-queue-alive)).
 - [x] **S-2** Filter is suffix-aware and folds homoglyphs — in both copies,
-      locked together by 43 pgTAP assertions and the TS suite.
+      locked together by the pgTAP filter corpus and the TS suite.
 - [ ] **S-4** CAPTCHA is wired in code but **must be switched on**: set
       `VITE_TURNSTILE_SITE_KEY` and turn on Attack Protection in the dashboard.
       Until then identities are still free.
-- [ ] **S-5** Ship security headers (the CSP in S-5 is ready to paste). Note the
-      CSP must allow `https://challenges.cloudflare.com` once S-4 is on.
+- [x] **S-5** Security headers now ship in `public/_headers` (CSP + hardening
+      headers), with `public/_redirects` for the SPA fallback. The CSP already
+      allows `https://challenges.cloudflare.com` for S-4. Hosts that do not read
+      `_headers` must replicate them in their dashboard.
 - [ ] **S-12 (remainder)** No abuse monitoring: nothing alerts on a spike of
       rate-limit or claim errors. The queries are in S-12; wiring them to a cron
       is a hosting decision.
 - [ ] **S-3** Rotate the key — still the single highest-value five minutes here.
 
-S-6 is now closed (0 critical/high, 12 dev-only moderates); S-9..S-12 are lower priority.
+S-6 is now closed: the 2026-12-29 dependency refresh leaves `npm audit` at
+**0 advisories** (dev included). S-9, S-11 and the remainder of S-12 are lower
+priority.
 
 ---
 
@@ -63,15 +67,15 @@ S-6 is now closed (0 critical/high, 12 dev-only moderates); S-9..S-12 are lower 
 | ID | Severity | OWASP | Finding | Status |
 |----|----------|-------|---------|--------|
 | S-1 | **Critical** | A01 / A04 | One identity can claim (and read) the entire note queue | **Fixed** — `20261103101500` |
-| S-2 | **High** | A04 / A08 | Content filter matches base words only — `fucking`, `asshole`, `shitty` pass | **Fixed** — SQL + TS, 43 pgTAP assertions |
+| S-2 | **High** | A04 / A08 | Content filter matches base words only — `fucking`, `asshole`, `shitty` pass | **Fixed** — SQL + TS, pgTAP + Vitest corpus |
 | S-3 | **High** | A02 / A05 | Publishable key committed to public history, not yet rotated | Open (runbook) |
 | S-4 | **High** | A07 / A04 | Anonymous identities are free and unlimited — every rate limit resets | **Plumbed** — enable in dashboard |
-| S-5 | **Medium** | A05 | No CSP, no security headers, no `frame-ancestors` | Open (config supplied) |
-| S-6 | **Medium** | A06 | Outdated toolchain; 24 advisories incl. 2 critical | **Fixed** — 0 critical/high |
+| S-5 | **Medium** | A05 | No CSP, no security headers, no `frame-ancestors` | **Shipped** — `public/_headers` + `public/_redirects` |
+| S-6 | **Medium** | A06 | Outdated toolchain; 24 advisories incl. 2 critical | **Fixed** — 0 advisories (2026-12-29 refresh) |
 | S-7 | **Medium** | A07 | Session never expires or ends; one browser = one permanent identity | **Fixed** — "Forget this device" |
 | S-8 | **Low** | A05 / A09 | Raw Postgres error strings rendered in the UI | **Fixed** |
 | S-9 | **Low** | A05 | `allowedHosts: true` on a `::`-bound dev server | Open (dev only) |
-| S-10 | **Low** | A06 | CI actions pinned to mutable tags; third-party build plugin | Open |
+| S-10 | **Low** | A06 | CI actions pinned to mutable tags; third-party build plugin | **Fixed** — SHA-pinned actions + Dependabot |
 | S-11 | **Low** | A04 | No retention policy: anonymous users and notes accumulate forever | Open |
 | S-12 | **Info** | A01 / A09 | Definer-rights view, leftover grants, no abuse monitoring | **Partly fixed** |
 
@@ -265,7 +269,7 @@ same rules on purpose, so the gap is authoritative, not cosmetic.
 confusables) and rebuilds `find_banned_content` around stems + suffixes;
 `src/lib/bannedFilter.ts` mirrors it. Verified:
 
-- 50/50 pgTAP assertions pass on Postgres 16 (29 of them new).
+- The pgTAP suite passed on Postgres 16 (50 assertions at that migration; 53 in the suite now).
 - 36/36 corpus cases return the *same* canonical match in TypeScript and SQL.
 - The nine ordinary-English guards still pass: `classic`, `assess`, `assume`,
   `assassin`, `damning`, `cocktail`, `prickly`, `grade a b student`, …
@@ -372,6 +376,17 @@ object-src 'none'
 `style-src 'unsafe-inline'` is needed by the current styling setup (inline styles
 from Radix/Tailwind); tightening it is a separate job.
 
+**Shipped (2026-12-29):** `public/_headers` carries that CSP plus
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` and
+`Strict-Transport-Security`. Vite copies it into `dist/` for Netlify and
+Cloudflare Pages, and `public/_redirects` adds the SPA fallback. The CSP's
+`connect-src` uses `https://*.supabase.co` / `wss://*.supabase.co` so no
+project ref is hard-coded; narrow it when deploying. **Not verified in a
+browser here** — check the deployed site with the console open. On Vercel,
+S3/CloudFront, nginx and other hosts this file is ignored: configure the same
+headers there.
+
 Two related notes: the fonts are loaded from Google (third-party request from
 every visitor — self-host them if the privacy promise is meant to cover
 metadata), and there is no `SRI` to add value on a hashed asset.
@@ -420,9 +435,16 @@ Two things this upgrade changed that are worth knowing:
   longer works (it silently put `react-dom` in the radix chunk), so the config
   uses `advancedChunks.groups`.
 
-**Still recommended:** add Dependabot (this drift is why the review was needed),
-SHA-pin the CI actions (S-10), and fail CI on new *production* advisories with
-`npm audit --omit=dev --audit-level=high`.
+**Still recommended — now shipped (2026-12-29):**
+
+- `.github/dependabot.yml` opens weekly grouped PRs for npm (minor/patch and
+  major separately) and for the GitHub Actions.
+- CI actions are pinned to full commit SHAs (S-10).
+- `npm audit --omit=dev --audit-level=high` now gates the `verify` job, so a new
+  high/critical advisory in a shipped dependency fails CI.
+- The lockfile was refreshed with `npm update` and `npm audit fix`; `npm audit`
+  now reports **0 advisories**, dev dependencies included (the Tailwind 3 line
+  still pulls `postcss-selector-parser@6`, so re-check after future bumps).
 
 ---
 
@@ -488,11 +510,17 @@ a long-lived preview URL.
 
 **OWASP:** A06
 
-`.github/workflows/ci.yml` pins actions to mutable major tags (`actions/checkout@v4`,
+`.github/workflows/ci.yml` pinned actions to mutable major tags (`actions/checkout@v4`,
 `actions/setup-node@v4`, `actions/upload-artifact@v4`). A retagged action runs
 arbitrary code with the workflow's token. Impact is small (the token is
-`contents: read`), but SHA pinning is free. `lovable-tagger`, a third-party build
-plugin, is a dev dependency and is gated to non-production builds — keep it there.
+`contents: read`), but SHA pinning is free.
+
+**Shipped (2026-12-29):** every action is pinned to a full commit SHA with the
+release tag in a comment (`checkout` `11d5960`, `setup-node` `49933ea`,
+`upload-artifact` `ea165f8` — each SHA resolved to a commit through the GitHub
+API when pinned), and Dependabot keeps them current. `lovable-tagger`, a
+third-party build plugin, is a dev dependency and is gated to non-production
+builds — keep it there.
 
 ---
 
@@ -524,7 +552,9 @@ statement, whatever you choose.
   `reports`, asserted by pgTAP.
 - ~~`get_my_journal()` has no `LIMIT`.~~ **Fixed**: `get_my_journal(p_limit,
   p_offset)` defaults to 50, clamps at 100, and the journal has a "Show older
-  notes" button.
+  notes" button. `20261229000000_index_and_journal_order.sql` adds `n.id DESC`
+  as the final `ORDER BY` tiebreaker so `OFFSET` paging is a total order, and
+  `idx_notes_author_created` for the send rate-limit count.
 - `report_note` sets `status='reported'`, and `get_my_journal` only returns
   `status='delivered'` — so reporting a note makes it vanish from the reporter's
   own journal. Probably not what a user expects from "report"; worth a decision.
@@ -569,8 +599,9 @@ Worth stating plainly, because most of the design is sound:
 | Check | Command | Result |
 | --- | --- | --- |
 | Advisories | `npm audit`, `npm audit --omit=dev` | 24 → **12** (0 critical/high); prod 4 high → **0** |
+| 2026-12-29 refresh | `npm update` + `npm audit fix` | **0 advisories** (dev included); lock refreshed |
 | Install reproducibility | `npm ci` after lock change | 426 packages, clean |
-| Typecheck / tests / lint / build | `tsc -b`, `vitest run`, `eslint`, `vite build` | clean, 61 pass, 0 errors |
+| Typecheck / tests / lint / build | `tsc -b`, `vitest run`, `eslint`, `vite build` | clean, Vitest suite passes, 0 errors |
 | Filter bypass corpus | 19 variants through `findBannedContent` | **12 missed** |
 | Homoglyph / invisible-char probe | 14 payloads | 4 missed (fullwidth, Cyrillic ×2, `f*cking`) |
 | Queue drain | loop over mock `claim_ghost_note` | 14 notes / 17 ms / one identity |
@@ -578,7 +609,7 @@ Worth stating plainly, because most of the design is sound:
 | History exposure | `gh api …/commits?path=.env` | `91a8dbd`, `149b975` |
 | XSS sinks | grep for `innerHTML`, `dangerouslySetInnerHTML`, `eval` | none |
 | S-1 fix | attack replay on Postgres 16 | 5 claims, 7 notes left, next user served |
-| S-2 fix | pgTAP + TS/SQL parity | 50/50 assertions, 36/36 corpus cases agree |
+| S-2 fix | pgTAP + TS/SQL parity | pgTAP suite passes, 36/36 corpus cases agree |
 | S-7/S-8/S-12 | session, error copy, grants, paging | unit tests + 7 pgTAP assertions |
 | preflight | healthy / legacy / stale-schema mocks | 7/7 · 3+4 fail · fails on missing migration |
 

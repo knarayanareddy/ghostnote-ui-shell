@@ -1,0 +1,15 @@
+# Security headers for Netlify and Cloudflare Pages (copied to dist/ by Vite).
+#
+# Other static hosts (Vercel, S3/CloudFront, nginx, …) do not read this file —
+# configure the same headers there. The CSP must allow:
+#   - https://*.supabase.co (REST + Realtime) — narrow it to your project ref
+#   - https://challenges.cloudflare.com (Turnstile, only if VITE_TURNSTILE_SITE_KEY is set)
+#   - https://fonts.googleapis.com / https://fonts.gstatic.com (Google Fonts, src/index.css)
+# Verify the deployed site in a browser console before and after enabling.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains

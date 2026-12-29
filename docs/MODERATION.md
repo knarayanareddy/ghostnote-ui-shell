@@ -76,6 +76,13 @@ visible — never expose it outside this flow.
 
 - Reports: 20/day per reporter (enforced in `report_note`).
 - Notes: 10/hour per author (enforced in `enforce_note_insert`).
+- Receiving: 5/hour per identity (enforced in `claim_ghost_note`); unopened
+  notes return to the queue after 24 hours through `reclaim_stale_notes()`.
+
+Reporting a note sets its status to `'reported'`. That hides it from the
+reporter's journal and lowers their "Received" counter by one, and the note no
+longer counts as delivered to them. This is intended: the reporter asked not to
+see it again, and moderation keeps the row for review.
 
 Both constants live in `supabase/migrations/20261103090000_security_hardening.sql`
 and are safe to tune with a follow-up migration.
